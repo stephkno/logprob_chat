@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>LogProb Chat</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#1a1a1a;color:#e0e0e0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+#settings{background:#242424;border-bottom:1px solid #333;padding:8px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;flex-shrink:0}
+#settings label{font-size:12px;color:#999;display:flex;align-items:center;gap:5px}
+#settings input[type=text]{background:#2e2e2e;border:1px solid #444;color:#e0e0e0;border-radius:4px;padding:3px 7px;font-size:12px;width:190px}
+#settings input[type=number]{background:#2e2e2e;border:1px solid #444;color:#e0e0e0;border-radius:4px;padding:3px 7px;font-size:12px;width:62px}
+#settings select{background:#2e2e2e;border:1px solid #444;color:#e0e0e0;border-radius:4px;padding:3px 7px;font-size:12px;max-width:200px}
+#settings button{background:#2e2e2e;border:1px solid #555;color:#ccc;border-radius:4px;padding:3px 10px;font-size:12px;cursor:pointer}
+#settings button:hover{background:#3a3a3a}
+button.tog{background:#2e2e2e;border:1px solid #555;color:#666;border-radius:4px;padding:3px 10px;font-size:12px;cursor:pointer}
+button.tog.on{background:#1e3a2a;border-color:#2d6b40;color:#7ec89e}
+button.tog:hover{background:#3a3a3a}
+.sep{width:1px;background:#444;height:18px;flex-shrink:0}
+#sysprompt-bar{background:#1e1e1e;border-bottom:1px solid #2a2a2a;padding:6px 14px;display:none;flex-shrink:0}
+#sysprompt-bar textarea{width:100%;background:#2a2a2a;border:1px solid #3a3a3a;color:#ccc;border-radius:4px;padding:6px 10px;font-size:12px;font-family:inherit;resize:vertical;min-height:48px;line-height:1.5}
+#sysprompt-bar textarea:focus{outline:none;border-color:#555}
+#chat{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:16px}
+.msg{display:flex;flex-direction:column;gap:4px}
+.msg-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.msg-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.msg.user .msg-label{color:#5a9fd4}
+.msg.assistant .msg-label{color:#7ec89e}
+.msg-actions{display:flex;gap:4px;opacity:0;transition:opacity .15s;align-items:center}
+.msg:hover .msg-actions{opacity:1}
+.msg-btn{background:none;border:1px solid #3a3a3a;color:#666;border-radius:3px;padding:1px 7px;font-size:11px;cursor:pointer;line-height:1.6}
+.msg-btn:hover{border-color:#555;color:#aaa;background:#2a2a2a}
+.stats{display:flex;gap:6px;align-items:center;font-size:11px;opacity:0;transition:opacity .15s;margin-left:4px}
+.msg:hover .stats{opacity:1}
+.stat{color:#666;white-space:nowrap}
+.stat span{font-weight:500}
+.grade{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:600}
+.conf-bar{display:flex;gap:1px;align-items:center;height:8px}
+.conf-seg{height:8px;border-radius:1px;min-width:2px}
+.msg-body{font-size:14px;line-height:1.9;word-break:break-word}
+.msg.user .msg-body{color:#ccc}
+.token{display:inline;border-radius:2px;padding:1px 0;cursor:pointer;white-space:pre-wrap}
+.token.thinking{opacity:.45;font-style:italic}
+.token.pinned{outline:1px solid rgba(255,255,255,.4)}
+.cursor{display:inline-block;width:7px;height:13px;background:#7ec89e;border-radius:1px;animation:blink .65s step-end infinite;vertical-align:middle;margin-left:1px}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+#legend{display:flex;gap:10px;align-items:center;font-size:11px;color:#666;padding:5px 14px;background:#1e1e1e;border-top:1px solid #252525;flex-shrink:0}
+#input-area{border-top:1px solid #333;padding:10px 14px;display:flex;gap:8px;background:#1e1e1e;flex-shrink:0}
+#user-input{flex:1;background:#2a2a2a;border:1px solid #444;color:#e0e0e0;border-radius:6px;padding:7px 11px;font-size:14px;resize:none;font-family:inherit;line-height:1.5}
+#user-input:focus{outline:none;border-color:#555}
+#send-btn{background:#1e4a2e;border:1px solid #2d6b40;color:#7ec89e;border-radius:6px;padding:7px 16px;font-size:13px;cursor:pointer;align-self:flex-end}
+#send-btn:hover{background:#265c38}
+#send-btn:disabled{opacity:.35;cursor:not-allowed}
+.sys-msg{font-size:12px;color:#555;font-style:italic;text-align:center;padding:6px 0}
+#tooltip{position:fixed;background:#0e0e0e;border:1px solid #3a3a3a;border-radius:6px;padding:8px 10px;font-size:11px;color:#bbb;z-index:1000;width:220px;pointer-events:none;display:none}
+#tooltip.pinned{pointer-events:auto;border-color:#666;overflow-y:auto;max-height:360px}
+#tooltip .tt-tok{font-size:13px;font-weight:600;color:#fff;margin-bottom:4px;font-family:monospace;word-break:break-all}
+#tooltip .tt-meta{color:#666;margin-bottom:6px;font-size:10px}
+#tooltip .tt-hint{font-size:10px;color:#444;margin-top:6px;border-top:1px solid #1a1a1a;padding-top:5px}
+#tooltip .tt-head{font-size:10px;color:#555;margin-bottom:3px}
+#tooltip .tt-row{display:flex;justify-content:space-between;gap:8px;margin-top:3px;align-items:center}
+#tooltip .tt-name{font-family:monospace;color:#999;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+#tooltip .tt-val{color:#7ec89e;white-space:nowrap;font-size:11px}
+#tooltip .tt-bar{height:3px;background:#1a1a1a;border-radius:2px;margin-top:2px}
+#tooltip .tt-fill{height:100%;border-radius:2px}
+</style>
+</head>
+<body>
+
+<div id="settings">
+  <label>Server <input type="text" id="cfg-url" value="http://localhost:8080"></label>
+  <div class="sep"></div>
+  <div id="model-wrap" style="display:none;gap:5px;align-items:center;flex-shrink:0;display:none">
+    <label style="color:#999;font-size:12px">Model</label>
+    <select id="cfg-model"></select>
+    <div class="sep"></div>
+  </div>
+  <label>Top-k <input type="number" id="cfg-topk" value="10" min="1" max="40"></label>
+  <label>Max tokens <input type="number" id="cfg-maxtok" value="512" min="64" max="4096"></label>
+  <label>Temp <input type="number" id="cfg-temp" value="0.7" min="0" max="2" step="0.1"></label>
+  <div class="sep"></div>
+  <button class="tog on" id="btn-bubble" onclick="toggleBubble()">● bubble</button>
+  <button class="tog" id="btn-sys" onclick="toggleSys()">sys prompt</button>
+  <button onclick="detectServer()">↺ detect</button>
+  <button onclick="clearChat()">clear</button>
+</div>
+
+<div id="sysprompt-bar">
+  <textarea id="cfg-sys" rows="2" placeholder="System prompt…">You are a helpful assistant.</textarea>
+</div>
+
+<div id="chat">
+  <div class="sys-msg">Configure server above and start chatting. Hover tokens to inspect log probs. Click to pin.</div>
+</div>
+
+<div id="legend">
+  <span>Confidence:</span>
+  <div style="width:110px;height:9px;border-radius:3px;background:linear-gradient(to right,rgba(160,60,220,.7),rgba(220,70,60,.7),rgba(220,175,40,.7),rgba(100,210,80,.7),rgba(80,230,160,.75))"></div>
+  <span>low → high</span>
+  <span style="margin-left:8px;font-style:italic;opacity:.5">italic = thinking</span>
+</div>
+
+<div id="input-area">
+  <textarea id="user-input" rows="2" placeholder="Type a message… (Enter to send, Shift+Enter for newline)"></textarea>
+  <button id="send-btn" onclick="sendMessage()">Send</button>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+const chatEl=document.getElementById('chat'),inputEl=document.getElementById('user-input'),sendBtn=document.getElementById('send-btn'),tooltipEl=document.getElementById('tooltip');
+let history=[],routerMode=false,abortCtrl=null,bubbleEnabled=true,pinnedToken=null;
+
+inputEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}});
+document.addEventListener('click',e=>{if(pinnedToken&&!tooltipEl.contains(e.target)&&e.target!==pinnedToken)unpinTooltip();});
+
+function cfg(id){return document.getElementById(id).value.trim();}
+
+function toggleBubble(){
+  bubbleEnabled=!bubbleEnabled;
+  const b=document.getElementById('btn-bubble');
+  b.classList.toggle('on',bubbleEnabled);
+  b.textContent=bubbleEnabled?'● bubble':'○ bubble';
+  if(!bubbleEnabled)unpinTooltip();
+}
+function toggleSys(){
+  const bar=document.getElementById('sysprompt-bar'),btn=document.getElementById('btn-sys');
+  const show=bar.style.display!=='block';
+  bar.style.display=show?'block':'none';
+  btn.classList.toggle('on',show);
+}
+function unpinTooltip(){
+  if(pinnedToken){pinnedToken.classList.remove('pinned');pinnedToken=null;}
+  tooltipEl.style.display='none';tooltipEl.classList.remove('pinned');
+}
+
+function probToColor(p){
+  const s=[[0,[160,60,220]],[.3,[220,70,60]],[.6,[220,175,40]],[.8,[100,210,80]],[1,[80,230,160]]];
+  let i=0;while(i<s.length-2&&p>s[i+1][0])i++;
+  const [t0,c0]=s[i],[t1,c1]=s[i+1],t=Math.max(0,Math.min(1,(p-t0)/(t1-t0)));
+  const r=c0[0]+(c1[0]-c0[0])*t|0,g=c0[1]+(c1[1]-c0[1])*t|0,b=c0[2]+(c1[2]-c0[2])*t|0;
+  return `rgba(${r},${g},${b},${(0.1+p*0.48).toFixed(2)})`;
+}
+
+function gradeFromAvg(avg){
+  if(avg>=.85)return{label:'A',bg:'rgba(80,200,100,.25)',color:'#7ec89e'};
+  if(avg>=.70)return{label:'B',bg:'rgba(100,200,80,.2)',color:'#9ed87e'};
+  if(avg>=.55)return{label:'C',bg:'rgba(220,175,40,.2)',color:'#d4aa3a'};
+  if(avg>=.35)return{label:'D',bg:'rgba(220,80,60,.2)',color:'#d46050'};
+  return{label:'F',bg:'rgba(160,60,220,.2)',color:'#a060d0'};
+}
+
+function escHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function buildTooltipHTML(text,prob,logprob,topAlts,pinned){
+  const showAll=pinned, alts=showAll?topAlts:topAlts.slice(0,6);
+  const maxP=Math.max(...topAlts.map(a=>a.prob),.001);
+  let h=`<div class="tt-tok">${escHtml(JSON.stringify(text))}</div>`;
+  h+=`<div class="tt-meta">p=${prob.toFixed(4)} &nbsp; logp=${logprob.toFixed(3)}</div>`;
+  h+=`<div class="tt-head">top alternatives${pinned?' (all)':' (hover; pin for all)'}:</div>`;
+  alts.forEach(a=>{
+    const w=Math.round(a.prob/maxP*100);
+    h+=`<div class="tt-row"><span class="tt-name">${escHtml(JSON.stringify(a.token))}</span><span class="tt-val">${a.prob.toFixed(4)}</span></div>`;
+    h+=`<div class="tt-bar"><div class="tt-fill" style="width:${w}%;background:${probToColor(a.prob)}"></div></div>`;
+  });
+  h+=`<div class="tt-hint">${pinned?'click token or elsewhere to unpin':'click to pin & see all'}</div>`;
+  return h;
+}
+
+function makeTokenEl(text,prob,logprob,topAlts,isThinking){
+  const el=document.createElement('span');
+  el.className='token'+(isThinking?' thinking':'');
+  el.textContent=text;
+  el.style.background=probToColor(prob);
+  el.addEventListener('mouseenter',ev=>{
+    if(!bubbleEnabled||pinnedToken)return;
+    tooltipEl.innerHTML=buildTooltipHTML(text,prob,logprob,topAlts,false);
+    tooltipEl.style.display='block';tooltipEl.classList.remove('pinned');
+    posTooltip(ev);
+  });
+  el.addEventListener('mousemove',ev=>{if(!bubbleEnabled||pinnedToken)return;posTooltip(ev);});
+  el.addEventListener('mouseleave',()=>{if(!bubbleEnabled||pinnedToken)return;tooltipEl.style.display='none';});
+  el.addEventListener('click',ev=>{
+    ev.stopPropagation();
+    if(!bubbleEnabled)return;
+    if(pinnedToken===el){unpinTooltip();return;}
+    if(pinnedToken)pinnedToken.classList.remove('pinned');
+    pinnedToken=el;el.classList.add('pinned');
+    tooltipEl.innerHTML=buildTooltipHTML(text,prob,logprob,topAlts,true);
+    tooltipEl.style.display='block';tooltipEl.classList.add('pinned');
+    posTooltip(ev);
+  });
+  return el;
+}
+
+function posTooltip(ev){
+  const x=ev.clientX+14,y=ev.clientY-10,tw=tooltipEl.offsetWidth,th=tooltipEl.offsetHeight;
+  tooltipEl.style.left=(x+tw>window.innerWidth?x-tw-28:x)+'px';
+  tooltipEl.style.top=(y+th>window.innerHeight?y-th+20:y)+'px';
+}
+
+function addSysMsg(t){const d=document.createElement('div');d.className='sys-msg';d.textContent=t;chatEl.appendChild(d);scroll();}
+
+function buildStatsBar(probs){
+  if(!probs.length)return null;
+  const avg=probs.reduce((a,b)=>a+b,0)/probs.length;
+  const mn=Math.min(...probs),mx=Math.max(...probs);
+  const g=gradeFromAvg(avg);
+
+  const wrap=document.createElement('div');
+  wrap.style.cssText='display:flex;align-items:center;gap:8px;flex-wrap:wrap';
+
+  // grade badge
+  const badge=document.createElement('span');
+  badge.className='grade';
+  badge.style.cssText=`background:${g.bg};color:${g.color}`;
+  badge.textContent=g.label;
+  wrap.appendChild(badge);
+
+  // numeric stats
+  const stats=document.createElement('span');stats.className='stats';stats.style.opacity='1';
+  stats.innerHTML=`<span class="stat">avg <span style="color:${probToColor(avg)}">${avg.toFixed(3)}</span></span>`+
+    `<span class="stat">min <span style="color:${probToColor(mn)}">${mn.toFixed(3)}</span></span>`+
+    `<span class="stat">max <span style="color:${probToColor(mx)}">${mx.toFixed(3)}</span></span>`;
+  wrap.appendChild(stats);
+
+  // mini distribution bar (20 buckets)
+  const N=20,buckets=new Array(N).fill(0);
+  probs.forEach(p=>{const i=Math.min(N-1,Math.floor(p*N));buckets[i]++;});
+  const bmax=Math.max(...buckets,1);
+  const bar=document.createElement('div');bar.className='conf-bar';
+  buckets.forEach((cnt,i)=>{
+    const seg=document.createElement('div');seg.className='conf-seg';
+    const h=Math.max(2,Math.round(cnt/bmax*8));
+    seg.style.cssText=`height:${h}px;width:4px;background:${probToColor(i/N)}`;
+    bar.appendChild(seg);
+  });
+  wrap.appendChild(bar);
+
+  return wrap;
+}
+
+function addMsg(role,bodyContent,msgIndex){
+  const wrap=document.createElement('div');wrap.className=`msg ${role}`;wrap.dataset.index=msgIndex;
+  const header=document.createElement('div');header.className='msg-header';
+  const lbl=document.createElement('div');lbl.className='msg-label';lbl.textContent=role;
+  header.appendChild(lbl);
+
+  if(role==='assistant'){
+    const actions=document.createElement('div');actions.className='msg-actions';
+    const rerun=document.createElement('button');rerun.className='msg-btn';rerun.textContent='↺ re-run';
+    rerun.onclick=()=>rerunFrom(wrap);
+    const copy=document.createElement('button');copy.className='msg-btn';copy.textContent='copy';
+    copy.onclick=()=>{
+      const txt=[...wrap.querySelectorAll('.token')].map(t=>t.textContent).join('');
+      navigator.clipboard.writeText(txt).then(()=>{copy.textContent='copied!';setTimeout(()=>copy.textContent='copy',1500);});
+    };
+    actions.appendChild(rerun);actions.appendChild(copy);header.appendChild(actions);
+  }
+
+  const body=document.createElement('div');body.className='msg-body';
+  if(typeof bodyContent==='string')body.textContent=bodyContent;
+  wrap.appendChild(header);wrap.appendChild(body);
+  chatEl.appendChild(wrap);scroll();
+  return {body,header,wrap};
+}
+
+function scroll(){chatEl.scrollTop=chatEl.scrollHeight;}
+
+async function rerunFrom(msgWrap){
+  if(sendBtn.disabled)return;
+  const idx=parseInt(msgWrap.dataset.index);
+  history=history.slice(0,idx);
+  [...chatEl.querySelectorAll('.msg')].forEach(m=>{if(parseInt(m.dataset.index)>=idx)m.remove();});
+  await runAssistant(idx);
+}
+
+async function sendMessage(){
+  const text=inputEl.value.trim();
+  if(!text||sendBtn.disabled)return;
+  inputEl.value='';sendBtn.disabled=true;
+  const ui=addMsg('user',text,history.length);
+  history.push({role:'user',content:text});
+  await runAssistant(history.length);
+}
+
+async function runAssistant(assistantIdx){
+  sendBtn.disabled=true;
+  const {body:bodyEl,header,wrap}=addMsg('assistant','',assistantIdx);
+  const cursor=document.createElement('span');cursor.className='cursor';
+  bodyEl.appendChild(cursor);scroll();
+
+  const sysPrompt=cfg('cfg-sys')||'You are a helpful assistant.';
+  const messages=[{role:'system',content:sysPrompt},...history];
+  const payload={
+    model:routerMode?cfg('cfg-model'):undefined,
+    messages,max_tokens:parseInt(cfg('cfg-maxtok')),
+    temperature:parseFloat(cfg('cfg-temp')),
+    logprobs:true,top_logprobs:parseInt(cfg('cfg-topk')),stream:true
+  };
+  if(!payload.model)delete payload.model;
+
+  let fullText='',inThink=false;
+  const tokenProbs=[];
+
+  try{
+    abortCtrl=new AbortController();
+    const res=await fetch(cfg('cfg-url')+'/v1/chat/completions',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload),signal:abortCtrl.signal
+    });
+    if(!res.ok)throw new Error(`HTTP ${res.status}`);
+    const reader=res.body.getReader(),dec=new TextDecoder();
+    let buf='';
+    while(true){
+      const {done,value}=await reader.read();if(done)break;
+      buf+=dec.decode(value,{stream:true});
+      const lines=buf.split('\n');buf=lines.pop();
+      for(const line of lines){
+        if(!line.startsWith('data:'))continue;
+        const raw=line.slice(5).trim();if(raw==='[DONE]')break;
+        let chunk;try{chunk=JSON.parse(raw);}catch{continue;}
+        const delta=chunk.choices?.[0]?.delta,tokenText=delta?.content||'';
+        if(!tokenText)continue;
+        const lp=chunk.choices?.[0]?.logprobs?.content?.[0];
+        const logprob=lp?.logprob??0,prob=Math.exp(logprob);
+        const topAlts=(lp?.top_logprobs||[]).map(t=>({token:t.token,logprob:t.logprob,prob:Math.exp(t.logprob)}));
+        fullText+=tokenText;
+        if(fullText.includes('<think>')&&!fullText.includes('</think>'))inThink=true;
+        else if(fullText.includes('</think>'))inThink=false;
+        tokenProbs.push(prob);
+        bodyEl.insertBefore(makeTokenEl(tokenText,prob,logprob,topAlts,inThink),cursor);
+        scroll();
+      }
+    }
+    cursor.remove();
+    history.push({role:'assistant',content:fullText});
+
+    // inject stats into header
+    const statsBar=buildStatsBar(tokenProbs);
+    if(statsBar) header.appendChild(statsBar);
+
+  }catch(err){
+    cursor.remove();
+    if(err.name!=='AbortError'){
+      const e=document.createElement('span');e.style.color='#c06060';e.textContent=`Error: ${err.message}`;bodyEl.appendChild(e);
+    }
+  }
+  sendBtn.disabled=false;inputEl.focus();scroll();
+}
+
+async function detectServer(){
+  const url=cfg('cfg-url'),wrap=document.getElementById('model-wrap'),sel=document.getElementById('cfg-model');
+  try{
+    const res=await fetch(url+'/v1/models');if(!res.ok)throw new Error();
+    const data=await res.json(),models=(data.data||[]).map(m=>m.id);
+    if(models.length>0){
+      sel.innerHTML=models.map(m=>`<option value="${escHtml(m)}">${escHtml(m)}</option>`).join('');
+      wrap.style.display='flex';routerMode=true;
+      addSysMsg(`Found ${models.length} model${models.length>1?'s':''}.`);
+    }else{wrap.style.display='none';routerMode=false;addSysMsg('Connected (single model).');}
+  }catch{wrap.style.display='none';routerMode=false;addSysMsg('Could not reach server — check URL and CORS.');}
+}
+
+function clearChat(){
+  if(abortCtrl)abortCtrl.abort();
+  history=[];unpinTooltip();
+  chatEl.innerHTML='<div class="sys-msg">Chat cleared.</div>';
+}
+
+window.addEventListener('load',detectServer);
+</script>
+</body>
+</html>
